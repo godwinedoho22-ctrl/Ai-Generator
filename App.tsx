@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import JSZip from 'jszip';
-import { Upload, Play, Ban, Download, Trash2, FileText, LayoutGrid, Mic, Image as ImageIcon, Plus, Volume2, Loader2, Video, LogOut, AlertCircle } from 'lucide-react';
+import { Upload, Play, Ban, Download, FileText, LayoutGrid, Mic, Image as ImageIcon, Plus, Volume2, Loader2, Video, AlertCircle, RefreshCcw } from 'lucide-react';
 
 // Components
 import SettingsPanel from './components/SettingsPanel';
@@ -99,6 +99,9 @@ const App: React.FC = () => {
     videoDuration: 5,
     videoResolution: '1080p',
     videoAspectRatio: '16:9',
+    ttsVoice: TTS_VOICES[0].value,
+    imageSize: '1K',
+    seed: undefined,
   });
   
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -116,7 +119,6 @@ const App: React.FC = () => {
 
   // --- TTS State ---
   const [ttsText, setTtsText] = useState('');
-  const [ttsVoice, setTtsVoice] = useState(TTS_VOICES[0].value);
   const [ttsStatus, setTtsStatus] = useState<'idle' | 'generating' | 'playing' | 'error'>('idle');
   const [ttsAudioUrl, setTtsAudioUrl] = useState<string | null>(null);
   const [ttsError, setTtsError] = useState<string | null>(null);
@@ -228,15 +230,6 @@ const App: React.FC = () => {
     return false;
   };
 
-  const handleLogout = () => {
-      if(confirm("Are you sure you want to log out? You will need your Access Key to log back in.")) {
-          setSubscription(null);
-          localStorage.removeItem('batchGenius_subscription');
-          // We keep the key in memory/clipboard? No, user must remember it.
-          window.location.reload();
-      }
-  };
-
   // --- Image Logic ---
 
   const handleDrag = useCallback((e: React.DragEvent) => {
@@ -288,7 +281,7 @@ const App: React.FC = () => {
 
   const handleManualSubmit = () => {
     addPromptsToQueue(manualInput);
-    setManualInput('');
+    // setManualInput(''); // Kept intentionally to allow reuse of prompts after queue clear
   };
 
   // Edit & Retry Logic
@@ -308,6 +301,22 @@ const App: React.FC = () => {
         : item
     ));
     setEditingItem(null);
+  };
+
+  const handleRetry = (id: string) => {
+    setQueue(prev => prev.map(item => 
+      item.id === id 
+        ? { ...item, status: GenerationStatus.PENDING, error: undefined }
+        : item
+    ));
+  };
+
+  const handleCancel = (id: string) => {
+    setQueue(prev => prev.map(item =>
+      item.id === id
+        ? { ...item, status: GenerationStatus.FAILED, error: 'Cancelled by user' }
+        : item
+    ));
   };
 
   // Queue Processing Logic
@@ -338,7 +347,7 @@ const App: React.FC = () => {
         generateImage(item.prompt, config)
           .then(imageUrl => {
             setQueue(prev => prev.map(i => 
-              i.id === item.id 
+              i.id === item.id && i.status === GenerationStatus.PROCESSING
                 ? { ...i, status: GenerationStatus.COMPLETED, imageUrl } 
                 : i
             ));
@@ -346,7 +355,7 @@ const App: React.FC = () => {
           })
           .catch(error => {
              setQueue(prev => prev.map(i => 
-              i.id === item.id 
+              i.id === item.id && i.status === GenerationStatus.PROCESSING
                 ? { ...i, status: GenerationStatus.FAILED, error: error.message } 
                 : i
             ));
@@ -365,10 +374,10 @@ const App: React.FC = () => {
 
   }, [isProcessing, queue, config, dailyUsage, dailyLimit]);
 
-  const handleClear = () => {
-    if (confirm("Are you sure you want to clear the queue? All generated images will be lost.")) {
-      setQueue([]);
-      setIsProcessing(false);
+  const handleRestart = () => {
+    if (confirm("Are you sure you want to restart? All current progress will be lost.")) {
+      // Reload the page to fully reset the application state while preserving the session
+      window.location.reload();
     }
   };
 
@@ -399,7 +408,7 @@ const App: React.FC = () => {
     setTtsAudioUrl(null);
 
     try {
-      const blob = await generateSpeech(ttsText, ttsVoice);
+      const blob = await generateSpeech(ttsText, config.ttsVoice || 'Puck');
       const url = URL.createObjectURL(blob);
       setTtsAudioUrl(url);
       setTtsStatus('idle');
@@ -442,6 +451,13 @@ const App: React.FC = () => {
       setVideoError(e.message);
       setVideoStatus('error');
     }
+  };
+
+  const handleClearVideo = () => {
+    setVideoUrl(null);
+    setVideoTopic('');
+    setVideoStatus('idle');
+    setVideoError(null);
   };
 
   // --- Conditional Rendering based on Subscription ---
@@ -513,9 +529,6 @@ const App: React.FC = () => {
                 {isProcessing ? <Ban size={18} /> : <Play size={18} />}
               </button>
            )}
-           <button onClick={handleLogout} className="p-2 text-textMuted hover:text-rose-500 transition-colors" title="Logout">
-              <LogOut size={20} />
-           </button>
         </div>
       </header>
 
@@ -618,12 +631,11 @@ const App: React.FC = () => {
                                 Download All ({completedItems.length})
                             </button>
                             <button 
-                                onClick={handleClear}
-                                disabled={isProcessing}
-                                className="flex items-center gap-2 px-3 py-2 bg-input hover:bg-rose-900/10 border border-border hover:border-rose-500 text-rose-500 rounded-lg text-sm transition-colors disabled:opacity-50"
+                                onClick={handleRestart}
+                                className="flex items-center gap-2 px-3 py-2 bg-input hover:bg-rose-900/10 border border-border hover:border-rose-500 text-rose-500 rounded-lg text-sm transition-colors"
                             >
-                                <Trash2 size={16} />
-                                Clear Queue
+                                <RefreshCcw size={16} />
+                                Restart
                             </button>
                         </div>
                     </div>
@@ -632,7 +644,7 @@ const App: React.FC = () => {
                     
                     <div className="mt-8">
                         <h3 className="text-lg font-bold mb-4 text-textMain">Gallery</h3>
-                        <ImageGrid queue={queue} onEditRetry={handleEditRetry} />
+                        <ImageGrid queue={queue} onEditRetry={handleEditRetry} onRetry={handleRetry} onCancel={handleCancel} />
                     </div>
                     </div>
                 )}
@@ -640,66 +652,60 @@ const App: React.FC = () => {
             </div>
         ) : activeTab === 'tts' ? (
             // --- TTS View ---
-            <div className="max-w-3xl mx-auto py-10">
-                <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-xl">
-                    <div className="p-8 border-b border-border">
-                        <h2 className="text-2xl font-bold text-textMain mb-2 flex items-center gap-3">
-                            <div className="bg-primary/20 p-2 rounded-lg text-primary">
-                                <Volume2 size={24} />
-                            </div>
-                            AI Text to Speech
-                        </h2>
-                        <p className="text-textMuted">Convert your text into lifelike speech using Gemini's advanced audio models.</p>
-                    </div>
-
-                    <div className="p-8 space-y-6">
-                        {/* Text Input */}
-                        <div className="space-y-2">
-                             <label className="text-sm font-medium text-textMuted">Input Text</label>
-                             <textarea 
-                                value={ttsText}
-                                onChange={(e) => setTtsText(e.target.value)}
-                                placeholder="Type something to hear it spoken..."
-                                className="w-full h-40 bg-input border border-border rounded-xl p-4 text-textMain placeholder-textMuted focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none text-lg leading-relaxed"
-                             />
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+                {/* Sidebar */}
+                <div className="lg:col-span-1 order-2 lg:order-1">
+                    <SettingsPanel 
+                        config={config} 
+                        setConfig={setConfig} 
+                        disabled={ttsStatus === 'generating'} 
+                        dailyUsage={dailyUsage}
+                        dailyLimit={dailyLimit}
+                        videoDailyUsage={videoDailyUsage}
+                        videoDailyLimit={videoDailyLimit}
+                        subscription={subscription}
+                        activeTab="tts"
+                    />
+                </div>
+                
+                {/* Main Content */}
+                <div className="lg:col-span-3 order-1 lg:order-2">
+                    <div className="bg-surface rounded-2xl border border-border overflow-hidden shadow-xl">
+                        <div className="p-8 border-b border-border">
+                            <h2 className="text-2xl font-bold text-textMain mb-2 flex items-center gap-3">
+                                <div className="bg-primary/20 p-2 rounded-lg text-primary">
+                                    <Volume2 size={24} />
+                                </div>
+                                AI Text to Speech
+                            </h2>
+                            <p className="text-textMuted">Convert your text into lifelike speech using Gemini's advanced audio models.</p>
                         </div>
 
-                        {/* Voice Selection */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="p-8 space-y-6">
+                            {/* Text Input */}
                             <div className="space-y-2">
-                                <label className="text-sm font-medium text-textMuted">Select Voice</label>
-                                <div className="grid grid-cols-1 gap-2">
-                                    {TTS_VOICES.map(voice => (
-                                        <button
-                                            key={voice.value}
-                                            onClick={() => setTtsVoice(voice.value)}
-                                            className={`flex items-center justify-between p-3 rounded-lg border transition-all text-left ${
-                                                ttsVoice === voice.value 
-                                                ? 'bg-primary/20 border-primary text-textMain' 
-                                                : 'bg-input border-border text-textMuted hover:border-textMuted'
-                                            }`}
-                                        >
-                                            <div className="flex flex-col">
-                                                <span className="font-medium text-textMain">{voice.name}</span>
-                                                <span className="text-xs opacity-70">{voice.style}</span>
-                                            </div>
-                                            <span className="text-xs bg-surface border border-border px-2 py-1 rounded">{voice.gender}</span>
-                                        </button>
-                                    ))}
-                                </div>
+                                <label className="text-sm font-medium text-textMuted">Input Text</label>
+                                <textarea 
+                                    value={ttsText}
+                                    onChange={(e) => setTtsText(e.target.value.slice(0, 4000))}
+                                    placeholder="Type something to hear it spoken..."
+                                    className="w-full h-40 bg-input border border-border rounded-xl p-4 text-textMain placeholder-textMuted focus:ring-2 focus:ring-primary focus:border-transparent outline-none resize-none text-lg leading-relaxed"
+                                    maxLength={4000}
+                                />
+                                <div className="text-right text-xs text-textMuted">{ttsText.length} / 4000</div>
                             </div>
                             
                             {/* Output Area */}
                             <div className="space-y-4">
                                 <label className="text-sm font-medium text-textMuted">Generated Audio</label>
-                                <div className="bg-input border border-border rounded-xl p-6 h-full flex flex-col items-center justify-center text-center">
+                                <div className="bg-input border border-border rounded-xl p-6 min-h-[200px] flex flex-col items-center justify-center text-center">
                                     {ttsStatus === 'generating' ? (
                                         <div className="flex flex-col items-center gap-3 text-primary animate-pulse">
                                             <Loader2 size={32} className="animate-spin" />
                                             <span className="text-sm">Generating Speech...</span>
                                         </div>
                                     ) : ttsAudioUrl ? (
-                                        <div className="w-full space-y-4 animate-fade-in">
+                                        <div className="w-full max-w-md space-y-4 animate-fade-in">
                                             <audio controls src={ttsAudioUrl} className="w-full" ref={audioRef} autoPlay />
                                             <button 
                                                 onClick={handleDownloadSpeech}
@@ -722,18 +728,18 @@ const App: React.FC = () => {
                                     )}
                                 </div>
                             </div>
-                        </div>
 
-                        {/* Generate Button */}
-                        <div className="pt-4 border-t border-border flex justify-end">
-                             <button
-                                onClick={handleGenerateSpeech}
-                                disabled={!ttsText.trim() || ttsStatus === 'generating'}
-                                className="bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-primary/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-                             >
-                                {ttsStatus === 'generating' ? <Loader2 className="animate-spin" /> : <Volume2 />}
-                                Generate Speech
-                             </button>
+                            {/* Generate Button */}
+                            <div className="pt-4 border-t border-border flex justify-end">
+                                <button
+                                    onClick={handleGenerateSpeech}
+                                    disabled={!ttsText.trim() || ttsStatus === 'generating'}
+                                    className="bg-gradient-to-r from-primary to-secondary hover:from-primary/90 hover:to-secondary/90 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-primary/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                                >
+                                    {ttsStatus === 'generating' ? <Loader2 className="animate-spin" /> : <Volume2 />}
+                                    Generate Speech
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -790,9 +796,15 @@ const App: React.FC = () => {
                                         </div>
                                     </div>
                                  ) : videoUrl ? (
-                                     <div className="w-full space-y-4 animate-fade-in">
+                                     <div className="w-full space-y-4 animate-fade-in relative group">
                                          <video controls src={videoUrl} className="w-full max-h-[500px] rounded-lg shadow-lg bg-black" />
-                                         <div className="flex justify-end">
+                                         <div className="flex justify-between items-center mt-2">
+                                            <button
+                                                onClick={handleClearVideo}
+                                                className="flex items-center gap-2 px-4 py-2 bg-surface hover:bg-input text-textMuted hover:text-rose-500 rounded-lg text-sm font-medium transition-colors border border-border"
+                                            >
+                                                <RefreshCcw size={16} /> New Video
+                                            </button>
                                             <a href={videoUrl} download={`video_${Date.now()}.mp4`} className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-lg font-medium hover:bg-primary/90 transition-colors">
                                                 <Download size={18} /> Download MP4
                                             </a>

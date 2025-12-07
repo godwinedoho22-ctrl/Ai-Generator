@@ -24,6 +24,9 @@ export interface AppConfig {
   videoDuration?: number;
   videoResolution?: '720p' | '1080p';
   videoAspectRatio?: '16:9' | '9:16';
+  ttsVoice?: string;
+  imageSize?: '1K' | '2K';
+  seed?: number;
 }
 
 export const MODELS = {

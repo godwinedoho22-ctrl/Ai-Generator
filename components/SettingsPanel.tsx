@@ -1,6 +1,6 @@
-import React, { useRef } from 'react';
-import { AppConfig, ASPECT_RATIOS, VIDEO_ASPECT_RATIOS, Subscription } from '../types';
-import { Settings, Zap, Star, ImagePlus, X, BarChart, Crown, Video } from 'lucide-react';
+import React, { useRef, useEffect } from 'react';
+import { AppConfig, ASPECT_RATIOS, VIDEO_ASPECT_RATIOS, Subscription, TTS_VOICES } from '../types';
+import { Settings, Zap, Star, ImagePlus, X, BarChart, Crown, Video, Mic } from 'lucide-react';
 
 interface SettingsPanelProps {
   config: AppConfig;
@@ -20,6 +20,13 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   
+  // Reset local file input when config.referenceImage is cleared externally (e.g. via Clear Queue)
+  useEffect(() => {
+    if (!config.referenceImage && fileInputRef.current) {
+        fileInputRef.current.value = '';
+    }
+  }, [config.referenceImage]);
+
   const isUnlimited = dailyLimit === Infinity;
   const imagePercentage = isUnlimited ? 0 : Math.min((dailyUsage / dailyLimit) * 100, 100);
   const videoPercentage = Math.min((videoDailyUsage / videoDailyLimit) * 100, 100);
@@ -65,7 +72,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <div className="flex items-center gap-2 mb-2 text-textMuted">
             <BarChart size={16} />
             <span className="text-sm font-semibold">
-                {activeTab === 'video' ? 'Video Quota' : 'Image Quota'}
+                {activeTab === 'video' ? 'Video Quota' : activeTab === 'tts' ? 'Speech Quota' : 'Image Quota'}
             </span>
         </div>
 
@@ -84,6 +91,17 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 {videoDailyUsage >= videoDailyLimit && (
                     <p className="text-xs text-rose-400 mt-2">Daily video limit reached.</p>
                 )}
+            </>
+        ) : activeTab === 'tts' ? (
+            <>
+                <div className="flex justify-between text-xs text-textMuted mb-1">
+                    <span>Usage</span>
+                    <span>Unlimited</span>
+                </div>
+                 <div className="h-2 w-full bg-surface rounded-full overflow-hidden relative">
+                    <div className="absolute inset-0 bg-gradient-to-r from-secondary/50 to-primary/50 animate-pulse-fast"></div>
+                </div>
+                <p className="text-xs text-textMuted mt-2">Speech generation is unlimited on all plans.</p>
             </>
         ) : (
             <>
@@ -116,6 +134,39 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         <Settings className="text-textMuted" size={20} />
         <h2 className="text-lg font-bold text-textMain">Configuration</h2>
       </div>
+
+      {/* TTS Settings */}
+      {activeTab === 'tts' && (
+          <div className="space-y-4">
+              <div className="flex items-center gap-2 text-textMuted">
+                  <Mic size={16} />
+                  <span className="text-sm font-bold">Voice Settings</span>
+              </div>
+              <div className="space-y-2">
+                 <label className="text-xs font-medium text-textMuted">Select Voice</label>
+                 <div className="grid grid-cols-1 gap-2">
+                    {TTS_VOICES.map(voice => (
+                        <button
+                            key={voice.value}
+                            onClick={() => setConfig(prev => ({ ...prev, ttsVoice: voice.value }))}
+                            disabled={disabled}
+                            className={`flex items-center justify-between p-3 rounded-lg border transition-all text-left ${
+                                config.ttsVoice === voice.value 
+                                ? 'bg-primary/20 border-primary text-textMain' 
+                                : 'bg-input border-border text-textMuted hover:border-textMuted'
+                            }`}
+                        >
+                            <div className="flex flex-col">
+                                <span className="text-sm font-medium text-textMain">{voice.name}</span>
+                                <span className="text-[10px] opacity-70">{voice.style}</span>
+                            </div>
+                            <span className="text-[10px] bg-surface border border-border px-1.5 py-0.5 rounded opacity-60">{voice.gender}</span>
+                        </button>
+                    ))}
+                 </div>
+              </div>
+          </div>
+      )}
 
       {/* Style & Reference Section (Only for Images) */}
       {activeTab === 'images' && (
@@ -288,6 +339,47 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
              : "Uses gemini-2.5-flash-image. Optimized for speed."}
         </p>
       </div>
+
+      {/* Pro Settings */}
+      {config.isHighQuality && (
+        <div className="bg-input/50 p-3 rounded-lg border border-border space-y-3 animate-fade-in">
+           <div className="flex items-center gap-2 text-textMain text-xs font-bold uppercase tracking-wider">
+             <Settings size={12} /> Pro Settings
+           </div>
+           
+           <div className="space-y-1.5">
+             <label className="text-xs font-medium text-textMuted">Image Size</label>
+             <div className="grid grid-cols-2 gap-2">
+                 {['1K', '2K'].map((size) => (
+                     <button
+                        key={size}
+                        onClick={() => setConfig(prev => ({ ...prev, imageSize: size as '1K' | '2K' }))}
+                        disabled={disabled}
+                        className={`text-xs py-1.5 px-2 rounded border transition-colors ${
+                            config.imageSize === size 
+                            ? 'bg-secondary/20 border-secondary text-textMain font-medium' 
+                            : 'bg-surface border-border text-textMuted hover:border-textMuted'
+                        }`}
+                     >
+                         {size}
+                     </button>
+                 ))}
+             </div>
+           </div>
+
+           <div className="space-y-1.5">
+             <label className="text-xs font-medium text-textMuted">Seed (Optional)</label>
+             <input 
+                type="number"
+                value={config.seed ?? ''}
+                onChange={(e) => setConfig(prev => ({ ...prev, seed: e.target.value === '' ? undefined : parseInt(e.target.value) }))}
+                placeholder="Random"
+                disabled={disabled}
+                className="w-full bg-surface border border-border rounded p-2 text-xs text-textMain focus:ring-1 focus:ring-secondary outline-none"
+             />
+           </div>
+        </div>
+      )}
 
       {/* Aspect Ratio */}
       <div className="space-y-3">

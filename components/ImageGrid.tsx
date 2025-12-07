@@ -1,14 +1,16 @@
 import React from 'react';
 import { QueueItem, GenerationStatus } from '../types';
-import { Download, AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { Download, AlertCircle, Loader2, RefreshCw, Pencil, X } from 'lucide-react';
 import { sanitizeFilename } from '../services/gemini';
 
 interface ImageGridProps {
   queue: QueueItem[];
   onEditRetry: (id: string) => void;
+  onRetry: (id: string) => void;
+  onCancel: (id: string) => void;
 }
 
-const ImageGrid: React.FC<ImageGridProps> = ({ queue, onEditRetry }) => {
+const ImageGrid: React.FC<ImageGridProps> = ({ queue, onEditRetry, onRetry, onCancel }) => {
   // We want to show items in reverse order of creation (newest first) or completion? 
   // Let's just show them in order, but maybe completed ones are more interesting.
   // Actually, usually users want to show items in order.
@@ -44,21 +46,37 @@ const ImageGrid: React.FC<ImageGridProps> = ({ queue, onEditRetry }) => {
                 className="w-full h-full object-cover"
               />
             ) : item.status === GenerationStatus.FAILED ? (
-              <div className="text-rose-500 flex flex-col items-center p-4 text-center w-full px-6">
+              <div className="text-rose-500 flex flex-col items-center p-4 text-center w-full px-4">
                 <AlertCircle size={32} className="mb-2" />
                 <span className="text-xs font-bold mb-1">Generation Failed</span>
-                <p className="text-[10px] text-rose-400 line-clamp-2 mb-3 leading-tight">{item.error || 'Unknown error'}</p>
-                <button 
-                  onClick={() => onEditRetry(item.id)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-lg text-[11px] font-medium transition-colors"
-                >
-                  <RefreshCw size={12} /> Edit & Retry
-                </button>
+                <p className="text-[10px] text-rose-400 line-clamp-2 mb-3 leading-tight h-8 overflow-hidden">{item.error || 'Unknown error'}</p>
+                <div className="flex gap-2 w-full">
+                    <button 
+                      onClick={() => onRetry(item.id)}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-rose-500 text-white hover:bg-rose-600 rounded-lg text-[11px] font-medium transition-colors shadow-sm"
+                    >
+                      <RefreshCw size={12} /> Retry
+                    </button>
+                    <button 
+                      onClick={() => onEditRetry(item.id)}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 rounded-lg text-[11px] font-medium transition-colors"
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                </div>
               </div>
             ) : (
-              <div className="flex flex-col items-center text-primary">
+              <div className="flex flex-col items-center justify-center text-primary w-full h-full p-4">
                 <Loader2 size={32} className="animate-spin mb-2" />
-                <span className="text-xs text-textMuted">Generating...</span>
+                <span className="text-xs text-textMuted mb-3">Generating...</span>
+                {item.status === GenerationStatus.PROCESSING && (
+                    <button
+                        onClick={() => onCancel(item.id)}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-background border border-border hover:border-rose-400 hover:text-rose-500 rounded-lg text-[10px] text-textMuted transition-all shadow-sm"
+                    >
+                        <X size={12} /> Cancel
+                    </button>
+                )}
               </div>
             )}
             

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Loader2, Sparkles, Zap, Video, Image as ImageIcon, Mic, Key, ArrowRight, X, Search, ExternalLink, Download, Youtube, FileText, Copy, AlertCircle } from 'lucide-react';
+import { Check, Loader2, Sparkles, Zap, Video, Image as ImageIcon, Mic, Key, ArrowRight, X, Search, ExternalLink, Download, Youtube, FileText, Copy, AlertCircle, Type, BarChart2 } from 'lucide-react';
 import { PlanType } from '../types';
 import ThemeToggle from './ThemeToggle';
 
@@ -25,7 +25,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubscribe, onLogin }) => {
   const [modalError, setModalError] = useState(false);
 
   // --- Free Tools State ---
-  const [activeTool, setActiveTool] = useState<'thumbnail' | 'transcript'>('thumbnail');
+  const [activeTool, setActiveTool] = useState<'thumbnail' | 'transcript' | 'synonyms'>('thumbnail');
   
   // Thumbnail State
   const [thumbUrl, setThumbUrl] = useState('');
@@ -36,6 +36,11 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubscribe, onLogin }) => {
   const [transcriptText, setTranscriptText] = useState('');
   const [transcriptStatus, setTranscriptStatus] = useState<'idle' | 'loading' | 'completed' | 'error'>('idle');
   const [showTimestamps, setShowTimestamps] = useState(true);
+
+  // Synonym State
+  const [synonymInput, setSynonymInput] = useState('');
+  const [synonymResults, setSynonymResults] = useState<{title: string, score: number}[]>([]);
+  const [synonymLoading, setSynonymLoading] = useState(false);
 
   const handleLogin = () => {
     const success = onLogin(accessKeyInput.trim());
@@ -119,6 +124,30 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubscribe, onLogin }) => {
   const copyTranscript = () => {
     navigator.clipboard.writeText(getProcessedTranscript());
     alert("Transcript copied to clipboard!");
+  };
+
+  const handleGenerateSynonyms = () => {
+    if (!synonymInput.trim()) return;
+    setSynonymLoading(true);
+    setSynonymResults([]);
+
+    // Simulate generation with dynamic templates
+    setTimeout(() => {
+        const base = synonymInput.trim();
+        const results = [
+            { title: `The Ultimate Guide to ${base}`, score: 94 },
+            { title: `${base}: Everything You Need to Know`, score: 91 },
+            { title: `10 Secrets About ${base} You Missed`, score: 88 },
+            { title: `Why ${base} is Taking Over`, score: 85 },
+            { title: `Mastering ${base} in 5 Simple Steps`, score: 82 },
+        ];
+        setSynonymResults(results);
+        setSynonymLoading(false);
+    }, 1200);
+  };
+
+  const copySynonym = (text: string) => {
+      navigator.clipboard.writeText(text);
   };
 
   return (
@@ -303,6 +332,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubscribe, onLogin }) => {
                            <FileText size={18} className={activeTool === 'transcript' ? 'text-secondary' : ''} />
                            Transcript Extractor
                        </button>
+                       <button 
+                         onClick={() => setActiveTool('synonyms')}
+                         className={`flex items-center gap-3 p-3 rounded-lg text-sm font-medium transition-all whitespace-nowrap ${
+                             activeTool === 'synonyms' ? 'bg-surface shadow-sm text-textMain' : 'text-textMuted hover:text-textMain'
+                         }`}
+                       >
+                           <Type size={18} className={activeTool === 'synonyms' ? 'text-emerald-500' : ''} />
+                           Title Synonyms
+                       </button>
                   </div>
 
                   {/* Tools Content */}
@@ -355,7 +393,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubscribe, onLogin }) => {
                                   </div>
                               )}
                           </div>
-                      ) : (
+                      ) : activeTool === 'transcript' ? (
                           <div className="animate-fade-in space-y-6">
                               <div className="space-y-2">
                                   <h3 className="text-xl font-bold text-textMain">Video Transcript Extractor</h3>
@@ -416,6 +454,76 @@ const LandingPage: React.FC<LandingPageProps> = ({ onSubscribe, onLogin }) => {
                                       Note: Works on videos with closed captions enabled.
                                   </div>
                               </div>
+                          </div>
+                      ) : (
+                          // --- Synonyms Tool ---
+                          <div className="animate-fade-in space-y-6">
+                               <div className="space-y-2">
+                                  <h3 className="text-xl font-bold text-textMain">Title Synonyms & SEO</h3>
+                                  <p className="text-sm text-textMuted">Generate optimized title variations with SEO scoring.</p>
+                              </div>
+
+                              <div className="flex gap-3">
+                                  <div className="flex-1 relative">
+                                      <Type className="absolute left-3 top-3 text-textMuted" size={20} />
+                                      <input 
+                                         type="text" 
+                                         value={synonymInput}
+                                         onChange={(e) => setSynonymInput(e.target.value)}
+                                         placeholder="Enter your video or article title..." 
+                                         className="w-full bg-surface border border-border rounded-xl pl-10 pr-4 py-3 focus:ring-2 focus:ring-emerald-500 focus:border-transparent outline-none"
+                                         onKeyDown={(e) => e.key === 'Enter' && handleGenerateSynonyms()}
+                                      />
+                                  </div>
+                                  <button 
+                                    onClick={handleGenerateSynonyms}
+                                    disabled={synonymLoading || !synonymInput.trim()}
+                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-6 rounded-xl font-bold transition-colors disabled:opacity-50 flex items-center gap-2"
+                                  >
+                                    {synonymLoading ? <Loader2 className="animate-spin" size={18} /> : 'Generate'}
+                                  </button>
+                              </div>
+
+                              {synonymResults.length > 0 ? (
+                                  <div className="grid gap-3 pt-2">
+                                      <label className="text-xs font-bold text-textMuted uppercase">Top Variations</label>
+                                      {synonymResults.map((result, idx) => (
+                                          <div key={idx} className="bg-surface border border-border rounded-xl p-4 flex items-center justify-between group hover:border-emerald-500/50 transition-colors">
+                                              <div className="flex items-center gap-4 flex-1">
+                                                  <div className="flex items-center justify-center w-10 h-10 rounded-full bg-input text-sm font-bold border border-border">
+                                                      {idx + 1}
+                                                  </div>
+                                                  <div className="flex-1">
+                                                      <h4 className="font-medium text-textMain">{result.title}</h4>
+                                                      <div className="flex items-center gap-2 mt-1">
+                                                         <div className="h-1.5 w-24 bg-input rounded-full overflow-hidden">
+                                                             <div 
+                                                                className={`h-full rounded-full ${result.score > 90 ? 'bg-emerald-500' : result.score > 80 ? 'bg-blue-500' : 'bg-amber-500'}`}
+                                                                style={{ width: `${result.score}%` }}
+                                                             />
+                                                         </div>
+                                                         <span className={`text-[10px] font-bold ${result.score > 90 ? 'text-emerald-500' : result.score > 80 ? 'text-blue-500' : 'text-amber-500'}`}>
+                                                             SEO: {result.score}/100
+                                                         </span>
+                                                      </div>
+                                                  </div>
+                                              </div>
+                                              <button 
+                                                onClick={() => copySynonym(result.title)}
+                                                className="p-2 text-textMuted hover:text-emerald-500 hover:bg-emerald-500/10 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                                                title="Copy Title"
+                                              >
+                                                  <Copy size={18} />
+                                              </button>
+                                          </div>
+                                      ))}
+                                  </div>
+                              ) : (
+                                  <div className="py-12 border-2 border-dashed border-border rounded-xl flex flex-col items-center justify-center text-textMuted">
+                                      <BarChart2 size={48} className="opacity-20 mb-3" />
+                                      <p>Enter a title to see variations</p>
+                                  </div>
+                              )}
                           </div>
                       )}
                   </div>

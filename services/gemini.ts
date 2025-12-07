@@ -55,40 +55,93 @@ export const generateImage = async (
 
     parts.push({ text: finalPrompt });
 
+    // Prepare Image Config
+    const imageConfig: any = {
+      aspectRatio: config.aspectRatio,
+    };
+    
+    // Only add imageSize if using the Pro model
+    if (config.isHighQuality) {
+        imageConfig.imageSize = config.imageSize || '1K';
+    }
+
+    const reqConfig: any = {
+        imageConfig: imageConfig,
+    };
+
+    if (config.isHighQuality && config.seed !== undefined) {
+        reqConfig.seed = config.seed;
+    }
+
     const response = await ai.models.generateContent({
       model: modelName,
-      contents: {
-        parts: parts,
-      },
-      config: {
-        imageConfig: {
-          aspectRatio: config.aspectRatio,
-          imageSize: config.isHighQuality ? '1K' : undefined, 
-        },
-      },
+      contents: [{ parts: parts }],
+      config: reqConfig,
     });
+
+    // Check Prompt Feedback (common cause for "no candidates" or blocked generation)
+    if (response.promptFeedback?.blockReason) {
+        throw new Error(`Generation blocked: ${response.promptFeedback.blockReason}`);
+    }
 
     const candidates = response.candidates;
     if (!candidates || candidates.length === 0) {
       throw new Error("No candidates returned from Gemini.");
     }
-
-    const resParts = candidates[0].content?.parts;
-    if (!resParts) {
-        throw new Error("No content parts returned.");
+    
+    const candidate = candidates[0];
+    
+    // Check for safety stop at candidate level
+    if (candidate.finishReason === 'SAFETY') {
+        throw new Error("Generation blocked by safety filters.");
+    }
+    
+    if (candidate.finishReason === 'RECITATION') {
+        throw new Error("Generation blocked due to recitation check.");
     }
 
-    for (const part of resParts) {
-      if (part.inlineData && part.inlineData.data) {
-        const mimeType = part.inlineData.mimeType || 'image/png';
-        return `data:${mimeType};base64,${part.inlineData.data}`;
+    // Handle missing content
+    if (!candidate.content) {
+        // If finishReason is STOP but no content, it's an API anomaly.
+        throw new Error(`Model returned no content. Finish Reason: ${candidate.finishReason}`);
+    }
+
+    const resParts = candidate.content.parts;
+
+    // Look for Image in parts
+    if (resParts) {
+      for (const part of resParts) {
+        if (part.inlineData && part.inlineData.data) {
+          const mimeType = part.inlineData.mimeType || 'image/png';
+          return `data:${mimeType};base64,${part.inlineData.data}`;
+        }
       }
     }
 
-    throw new Error("No image data found in response.");
+    // Fallback: Check for Text (Refusal)
+    let errorMessage = "No image data found in response.";
+    let modelText = "";
+    
+    if (resParts) {
+      modelText = resParts
+        .filter((p: any) => p.text)
+        .map((p: any) => p.text)
+        .join(' ')
+        .trim();
+    }
+    
+    if (modelText) {
+        errorMessage = `Gemini Refused: ${modelText}`;
+    } else {
+        // If no image and no text, append debug info
+        errorMessage += ` (Finish: ${candidate.finishReason}, Parts: ${resParts?.length || 0})`;
+    }
+
+    throw new Error(errorMessage);
 
   } catch (error: any) {
     console.error("Gemini Image Generation Error:", error);
+    // Propagate the specific error message
     throw new Error(error.message || "Unknown error during generation");
   }
 };
