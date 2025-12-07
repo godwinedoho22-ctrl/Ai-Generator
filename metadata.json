@@ -1,0 +1,5 @@
+{
+  "name": "BatchGenius",
+  "description": "A powerful bulk AI image generation tool. Upload a list of prompts, configure your model preferences, and watch as it orchestrates the generation of hundreds of images using Google's Gemini API. Features include concurrent processing, zip export, and a responsive gallery.",
+  "requestFramePermissions": []
+}
